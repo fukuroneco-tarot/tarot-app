@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>タロット3枚引き</title>
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,"Noto Sans JP",sans-serif;margin:24px;line-height:1.6}
+    .wrap{max-width:920px;margin:0 auto}
+    .card{border:1px solid #ddd;border-radius:12px;padding:16px;margin:12px 0}
+    .row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+    .pill{display:inline-block;padding:2px 10px;border-radius:999px;border:1px solid #ccc;font-size:12px;margin-left:8px}
+    button{padding:10px 14px;border-radius:10px;border:1px solid #333;background:#111;color:#fff;cursor:pointer}
+    button.secondary{background:#fff;color:#111;border:1px solid #ccc}
+    input,select{padding:10px;border-radius:10px;border:1px solid #ccc;width:100%}
+    .muted{color:#666;font-size:13px}
+    .title{font-size:22px;font-weight:700;margin:0 0 8px}
+    .pos{font-weight:700}
+    pre{white-space:pre-wrap;background:#fafafa;border:1px solid #eee;border-radius:10px;padding:12px}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1 class="title">タロット 3枚引き</h1>
+  <p class="muted">質問を入れて、ボタンで3枚引きします（大アルカナ22枚）。</p>
+
+  <div class="card">
+    <label>質問（任意）</label>
+    <input id="question" placeholder="例：今月の仕事運は？" />
+    <div style="height:10px"></div>
+
+    <label>スプレッド</label>
+    <select id="spread">
+      <option value="ppf">過去 / 現在 / 未来</option>
+      <option value="soa">状況 / 課題 / アドバイス</option>
+      <option value="mgo">自分 / 相手 / 結末</option>
+    </select>
+
+    <div style="height:10px"></div>
+    <label><input type="checkbox" id="useReversal" checked /> 逆位置も使う</label>
+
+    <div style="height:14px"></div>
+    <button id="drawBtn">3枚引く</button>
+    <button class="secondary" id="copyBtn" style="margin-left:8px">結果をコピー</button>
+  </div>
+
+  <div id="result" class="card" style="display:none">
+    <div id="resultHeader"></div>
+    <div class="row" id="cards"></div>
+    <h3>まとめ（簡易）</h3>
+    <pre id="summary"></pre>
+  </div>
+</div>
+
+<script>
+  // 大アルカナ22枚（必要ならここに意味文を増やせます）
+  const MAJOR = [
+    {id:0,  name:"愚者",     key:"自由・始まり・可能性", text:"枠に縛られず試してみる。準備不足なら小さく検証。"},
+    {id:1,  name:"魔術師",   key:"創造・スキル・実行",   text:"道具は揃っている。まず形にして出すと流れが作れる。"},
+    {id:2,  name:"女教皇",   key:"直感・観察・内省",     text:"急がず情報を見極める。沈黙と記録が答えを連れてくる。"},
+    {id:3,  name:"女帝",     key:"豊かさ・育成・受容",   text:"育てるほど増える。与えすぎには境界線を。"},
+    {id:4,  name:"皇帝",     key:"秩序・責任・統率",     text:"ルール化と意思決定。曖昧を減らすほど成果が出る。"},
+    {id:5,  name:"教皇",     key:"学び・伝統・導き",     text:"基本に立ち返る。信頼できる型や師を活用。"},
+    {id:6,  name:"恋人",     key:"選択・調和・価値観",   text:"何を大事にするかで選ぶ。曖昧なまま選ばない。"},
+    {id:7,  name:"戦車",     key:"前進・集中・勝利",     text:"一点突破で進む。勢いは強いが暴走には注意。"},
+    {id:8,  name:"力",       key:"自制・勇気・継続",     text:"強さは押さえつけではなく扱う力。習慣化が鍵。"},
+    {id:9,  name:"隠者",     key:"探究・整理・洞察",     text:"一人時間で深掘り。情報を減らすと答えが見える。"},
+    {id:10, name:"運命の輪", key:"転機・流れ・偶然",     text:"波が来る。乗る準備（選択肢と余白）を作っておく。"},
+    {id:11, name:"正義",     key:"公平・判断・整合性",   text:"基準を明確に。損得より整合性が長期的に効く。"},
+    {id:12, name:"吊るされた男", key:"視点転換・保留・学び", text:"急がず見方を変える。今は“投資期間”。"},
+    {id:13, name:"死神",     key:"終わり・手放し・刷新", text:"終わらせることで新しい余白が生まれる。整理が吉。"},
+    {id:14, name:"節制",     key:"調整・中庸・統合",     text:"混ぜて整える。極端を避け、続く形に調整。"},
+    {id:15, name:"悪魔",     key:"執着・誘惑・依存",     text:"メリットとコストを可視化。契約・習慣の見直し。"},
+    {id:16, name:"塔",       key:"崩壊・目覚め・再構築", text:"前提が崩れるサイン。早めの修正で被害最小化。"},
+    {id:17, name:"星",       key:"希望・回復・理想",     text:"小さな希望を継続。発信・創作は追い風。"},
+    {id:18, name:"月",       key:"不安・曖昧・深層心理", text:"事実確認を増やす。決めつけずに情報を揃える。"},
+    {id:19, name:"太陽",     key:"成功・喜び・明快さ",   text:"オープンに進めるほど良い。協力者も得やすい。"},
+    {id:20, name:"審判",     key:"再起・決断・呼び声",   text:"やり直しが効く。結論を出して次へ。"},
+    {id:21, name:"世界",     key:"達成・統合・完成",     text:"一区切り。成果をまとめて次の段へ繋げる。"},
+  ];
+
+  const POS = {
+    ppf: ["過去", "現在", "未来"],
+    soa: ["状況", "課題", "アドバイス"],
+    mgo: ["自分", "相手", "結末"],
+  };
+
+  const randInt = (n) => Math.floor(Math.random() * n);
+
+  function draw3(useReversal){
+    const pool = [...MAJOR];
+    // シャッフルして先頭3枚
+    for(let i=pool.length-1;i>0;i--){
+      const j = randInt(i+1);
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const picked = pool.slice(0,3).map(c => {
+      const rev = useReversal ? (Math.random() < 0.5) : false;
+      return {...c, rev};
+    });
+    return picked;
+  }
+
+  function render(){
+    const q = document.getElementById("question").value.trim();
+    const spread = document.getElementById("spread").value;
+    const useReversal = document.getElementById("useReversal").checked;
+
+    const cards = draw3(useReversal);
+    const labels = POS[spread];
+
+    const header = [];
+    header.push(q ? `【質問】${q}` : "【質問】（未入力）");
+    header.push(`【スプレッド】${labels.join(" / ")}`);
+    document.getElementById("resultHeader").innerHTML = `<p>${header.join("<br>")}</p>`;
+
+    const cardsEl = document.getElementById("cards");
+    cardsEl.innerHTML = "";
+
+    const lines = [];
+    lines.push(q ? `質問：${q}` : "質問：（未入力）");
+    lines.push(`スプレッド：${labels.join(" / ")}`);
+    lines.push("");
+
+    cards.forEach((c, idx) => {
+      const pos = labels[idx];
+      const revText = c.rev ? "逆位置" : "正位置";
+      const el = document.createElement("div");
+      el.className = "card";
+      el.innerHTML = `
+        <div class="pos">${pos}<span class="pill">${revText}</span></div>
+        <h3 style="margin:8px 0 6px">${c.name}</h3>
+        <div class="muted">キーワード：${c.key}</div>
+        <p style="margin:10px 0 0">${c.text}${c.rev ? "（逆位置：停滞・過不足・内向きに出やすいので、無理に進めず調整を）" : ""}</p>
+      `;
+      cardsEl.appendChild(el);
+
+      lines.push(`【${pos}】${c.name}（${revText}）`);
+      lines.push(`- キーワード：${c.key}`);
+      lines.push(`- 解釈：${c.text}${c.rev ? "（逆位置：停滞/過不足/内向きの注意）" : ""}`);
+      lines.push("");
+    });
+
+    const summary = [
+      "・今日やると良いこと：いちばん“調整できる点”を1つ決めて小さく実行",
+      "・避けたいこと：勢いだけでの決断、情報不足のままの約束",
+      "・次の一手：結果を1行でメモ→明日同じ質問で引き直して比較もおすすめ"
+    ].join("\n");
+
+    document.getElementById("summary").textContent = summary;
+    document.getElementById("result").style.display = "block";
+
+    // コピー用テキストを保持
+    window.__copyText = lines.join("\n") + "\n" + "【まとめ】\n" + summary;
+  }
+
+  document.getElementById("drawBtn").addEventListener("click", render);
+
+  document.getElementById("copyBtn").addEventListener("click", async () => {
+    const text = window.__copyText || "先に「3枚引く」を押してください。";
+    try{
+      await navigator.clipboard.writeText(text);
+      alert("コピーしました！");
+    }catch(e){
+      alert("コピーに失敗しました（ブラウザの権限設定をご確認ください）");
+    }
+  });
+</script>
+</body>
+</html>
